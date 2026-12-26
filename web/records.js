@@ -66,7 +66,7 @@ export function save(it, now = false) {
 // 打开页面时读回记录：传到一半的标成「中断」，等续传
 let restored = null
 // 接收方刷新前正在收的：上线后告诉发送方「这边断了」，发送方就会用续传号重新邀请
-// （直连断了发送方自己知道；经服务器中转时发送方可能已经传完在等确认，不告诉它就一直等）
+// （直连断了发送方自己知道；服务器中转时发送方可能已经传完在等确认，不告诉它就一直等）
 const nudges = new Set()
 export function nudgeSenders() {
   for (const tid of nudges) signal(tid, 'failed', { resumable: true }).catch(() => {})
@@ -85,13 +85,13 @@ export function restoreRecords() {
       if (ACTIVE.includes(r.state)) {
         if (r.dir === 'in' && r.tid) nudges.add(r.tid)
         r.state = 'paused'
-        r.error = r.dir === 'out' ? '页面刷新，传输中断，点「续传」重新选一下文件' : '页面刷新，传输中断，等对方续传'
+        r.error = r.dir === 'out' ? '页面刷新，传输中断，请点击“继续传输”并重新选择文件' : '页面刷新，传输中断，等待对方续传'
       }
       const it = reactive({ ...BLANK, ...r, dirHandle: r.dirHandle ? markRaw(r.dirHandle) : null })
       it.results = r.results.map((x, i) => ({ url: '', blob: null, ...x, handle: x.handle ? markRaw(x.handle) : null, _id: it.id, _i: i }))
       if (it.state === 'paused' && now - (it.ended || it.started) > PARTIAL_DAYS * 864e5) {
         it.state = 'failed'
-        it.error = '太久没续传，已放弃'
+        it.error = '续传超时，已取消'
         dropIncomplete(it)
         save(it, true)
       }
@@ -158,7 +158,7 @@ export function clearItems() {
 // 计时从对方点「接收」后开始（等对方点接收的时间不算）
 export const speedMeter = (it) => meter(it)
 
-const ROUTES = { lan: '局域网直连', p2p: '直连', server: '经服务器中转' }
+const ROUTES = { lan: '局域网直连', p2p: '直连', server: '服务器中转' }
 
 export function setRoute(it, key, extra = '') {
   it.route = key

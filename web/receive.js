@@ -27,7 +27,7 @@ export function onInvite(m) {
   }
   tx.incoming.push(m)
   const n = m.files.length
-  notifySystem(`${m.from.user_name}（${m.from.name}）想发给你 ${n} 个文件`, m.files.map((f) => f.name).join('、'))
+  notifySystem(`${m.from.user_name}（${m.from.name}）请求发送 ${n} 个文件`, m.files.map((f) => f.name).join('、'))
 }
 
 function notifySystem(title, body) {
@@ -96,7 +96,7 @@ async function beginReceive(it, tid) {
     s.timer = setTimeout(() => {
       if (it.state !== 'connecting' || it.tid !== tid) return
       signal(tid, 'failed', { resumable: true }).catch(() => {})
-      pause(s, '对方没有连上来，等对方续传，对方页面开着会自动重试')
+      pause(s, '对方未连接，等待对方续传。对方页面打开时会自动重试')
     }, LINK_MS)
     if (s.got === it.files.length) { // 其实早收齐了（上次确认没发出去）
       await signal(tid, 'done').catch(() => {})
@@ -139,7 +139,7 @@ async function sinkFlush(k) {
   k.pendingBytes = 0
   if (k.mem) k.mem.push(blob)
   else {
-    try { await store.putPart(k.id, k.i, k.seq, blob) } catch (e) { throw new Error(`本机空间不够，存不下了：${e.message || e}`) }
+    try { await store.putPart(k.id, k.i, k.seq, blob) } catch (e) { throw new Error(`本机存储空间不足：${e.message || e}`) }
     k.seq += 1
   }
   k.bytes += blob.size
@@ -155,10 +155,10 @@ export async function flushSinks(it) {
 async function onReceiverMsg(s, m) {
   const it = s.item
   if (['sdp', 'route', 'relay'].includes(m.type)) clearTimeout(s.timer) // 对方开始连了
-  if (m.type === 'cancel') return finish(s, 'cancelled', '对方取消了')
+  if (m.type === 'cancel') return finish(s, 'cancelled', '对方已取消')
   if (m.type === 'failed') {
-    if (m.data?.resumable) return pause(s, '对方那边中断了，对方在线时会自动续传')
-    return finish(s, 'failed', '对方那边出错了，请对方重发')
+    if (m.data?.resumable) return pause(s, '对方传输中断，对方在线时自动续传')
+    return finish(s, 'failed', '对方发生错误，请对方重新发送')
   }
   if (m.type === 'ice') return addIce(s, m.data)
   if (m.type === 'route') {
@@ -179,7 +179,7 @@ async function onReceiverMsg(s, m) {
       pause(s, `传输中断：${err.message}`)
     })
     dc.onclose = () => {
-      if (it.state === 'receiving' && it.route !== 'server' && it.route !== 'node') pause(s, '连接断开，等对方续传')
+      if (it.state === 'receiving' && it.route !== 'server' && it.route !== 'node') pause(s, '连接已断开，等待对方续传')
     }
   }
   await setRemote(s, m.data)
@@ -200,7 +200,7 @@ async function handleData(s, data) {
     const c = JSON.parse(data)
     if (c.k === 'file') {
       const k = await sinkFor(it, c.i)
-      if (k.bytes + k.pendingBytes !== (c.from || 0)) throw new Error('续传位置对不上')
+      if (k.bytes + k.pendingBytes !== (c.from || 0)) throw new Error('续传位置不匹配')
       s.cur = k
       it.curName = c.name
       it.curIndex = c.i
@@ -223,7 +223,7 @@ async function completeFile(s, i) {
   const r = it.results[i]
   const k = await sinkFor(it, i)
   await sinkFlush(k)
-  if (k.bytes !== r.size) throw new Error(`「${r.name}」收到的大小不对`)
+  if (k.bytes !== r.size) throw new Error(`「${r.name}」大小不一致`)
   const blob = k.mem ? new Blob(k.mem, { type: r.type || 'application/octet-stream' }) : await store.fileBlob(it.id, i, r.type)
   sinks.delete(`${it.id}|${i}`)
   r.complete = true
@@ -379,7 +379,7 @@ export async function openResult(r) {
     if ((await r.handle.queryPermission?.({ mode: 'read' })) === 'prompt') await r.handle.requestPermission({ mode: 'read' })
     blob = await r.handle.getFile()
   }
-  if (!blob) throw new Error('这个文件已经不在本机了')
+  if (!blob) throw new Error('本机已没有此文件')
   const t = fileType(r.name, r.type)
   if (!PREVIEW.test(t)) return saveResult(r)
   // 文本按 UTF-8 显示（不然中文会乱码）；SVG、HTML 一律当纯文本，不在后台的源下执行
@@ -400,7 +400,7 @@ function autoSave(it) {
 // 站点把收到的文件存到别处用：取内容，存完把去处记在 r.saved 上
 export async function resultFile(r) {
   const blob = r.blob || (await ensureBlob(r)) || (r.handle && (await r.handle.getFile()))
-  if (!blob) throw new Error('这个文件已经不在本机了')
+  if (!blob) throw new Error('本机已没有此文件')
   return new File([blob], r.name, { type: r.type || 'application/octet-stream' })
 }
 

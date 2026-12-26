@@ -47,7 +47,7 @@ export const pick = (p) => ({ id: p.id, name: p.name, user_name: p.user_name, mi
 export async function readClipboard() {
   const out = { files: [], text: '' }
   const cb = navigator.clipboard
-  if (!cb) throw new Error('这个浏览器不让网页读剪贴板，请用 Ctrl+V 粘贴到快传里')
+  if (!cb) throw new Error('当前浏览器不支持读取剪贴板，请用 Ctrl+V 粘贴到快传里')
   if (cb.read) {
     try {
       for (const item of await cb.read()) {
@@ -75,7 +75,7 @@ export async function readClipboard() {
 // 一键把剪贴板发过去（设备卡片上的按钮）
 export async function sendClipboard(peer) {
   const { files, text } = await readClipboard()
-  if (!files.length && !text.trim()) throw new Error('剪贴板是空的')
+  if (!files.length && !text.trim()) throw new Error('剪贴板为空')
   if (text.trim()) await sendText(peer, text)
   if (files.length) await sendFiles(peer, files)
   return files.length ? `${files.length} 张图片` : '文字'
@@ -115,8 +115,8 @@ async function startSend(it, isResume) {
   const s = { tid: r.tid, item: it, files, parts: files, have: files.map(() => 0), full: files.map(() => false), base: 0 }
   s.timer = setTimeout(() => {
     signal(s.tid, 'cancel').catch(() => {})
-    if (isResume) pause(s, '对方没有回应，稍后自动再试')
-    else finish(s, 'failed', '对方没有回应')
+    if (isResume) pause(s, '对方未响应，稍后自动重试')
+    else finish(s, 'failed', '对方未响应')
   }, isResume ? 30000 : ANSWER_MS)
   s.on = (m) => onSenderMsg(s, m).catch((e) => {
     signal(s.tid, 'failed', { resumable: true }).catch(() => {})
@@ -132,7 +132,7 @@ export function scheduleResume(it) {
   const st = resumeTimers.get(`${it.id}|st`) || { until: Date.now() + RESUME_FOR, tries: 0 }
   resumeTimers.set(`${it.id}|st`, st)
   if (Date.now() > st.until) {
-    it.error = `${it.error}，已停止自动续传，可以点「续传」再试`
+    it.error = `${it.error}，已停止自动续传，可点击“继续传输”重试`
     return
   }
   st.tries += 1
@@ -166,7 +166,7 @@ export async function resumeSend(it, picked = null) {
       if (k < 0) missing.push(f.name)
       else got.push(pool.splice(k, 1)[0])
     }
-    if (missing.length) throw new Error(`没对上这些文件，要同名同大小：${missing.slice(0, 3).join('、')}${missing.length > 3 ? ' 等' : ''}`)
+    if (missing.length) throw new Error(`文件不匹配，名称和大小须一致：${missing.slice(0, 3).join('、')}${missing.length > 3 ? ' 等' : ''}`)
     outFiles.set(it.id, got)
   }
   if (!outFiles.has(it.id)) throw new NeedFiles('请重新选择要续传的文件')
@@ -177,7 +177,7 @@ export async function resumeSend(it, picked = null) {
 // 重发（新的一次传输）：页面刷新过的要重新选文件
 export async function resend(it, picked = null) {
   const files = picked || outFiles.get(it.id)
-  if (!files) throw new NeedFiles('请重新选择要发的文件')
+  if (!files) throw new NeedFiles('请重新选择要发送的文件')
   return sendFiles(it.peer, files)
 }
 
@@ -185,11 +185,11 @@ export const hasFiles = (it) => outFiles.has(it.id)
 
 async function onSenderMsg(s, m) {
   const it = s.item
-  if (m.type === 'reject') return finish(s, 'rejected', '对方拒绝了')
-  if (m.type === 'cancel') return finish(s, 'cancelled', '对方取消了')
+  if (m.type === 'reject') return finish(s, 'rejected', '对方已拒绝')
+  if (m.type === 'cancel') return finish(s, 'cancelled', '对方已取消')
   if (m.type === 'failed') {
-    if (m.data?.resumable) return pause(s, '对方那边中断了，对方回来后自动续传')
-    return finish(s, 'failed', '对方那边出错了')
+    if (m.data?.resumable) return pause(s, '对方传输中断，对方在线后自动续传')
+    return finish(s, 'failed', '对方发生错误')
   }
   if (m.type === 'done') {
     it.done = it.total
@@ -341,7 +341,7 @@ async function relayOne(s, i, isRetry) {
   if (f.size > max) {
     const why = max ? `「${f.name}」超过服务器中转上限 ${tx.config.relay_mb} MB` : '服务器中转已关闭'
     signal(s.tid, 'failed').catch(() => {})
-    return finish(s, 'failed', `直连没连上，${why}。换到同一个 Wi-Fi 或网线再试`)
+    return finish(s, 'failed', `直连失败，${why}。请连接到同一网络后重试`)
   }
   if (isRetry) setRoute(it, 'server')
   it.curName = f.name

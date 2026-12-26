@@ -78,7 +78,7 @@ export function defaultName() {
   if (/Windows/.test(ua)) return 'Windows 电脑'
   if (/Mac OS X/.test(ua)) return 'Mac'
   if (/Linux/.test(ua)) return 'Linux 电脑'
-  return '这台设备'
+  return '当前设备'
 }
 
 export const deviceName = () => localStorage.getItem(key('name')) || defaultName()
@@ -221,7 +221,7 @@ async function loop() {
 function serverRestarted() {
   for (const s of [...sessions.values()]) {
     if (s.dc?.readyState === 'open' && s.direct !== false && ['sending', 'receiving', 'finishing'].includes(s.item.state) && s.item.route !== 'server' && s.item.route !== 'node') continue
-    pause(s, s.item.dir === 'out' ? '服务器重启，传输中断，正在自动续传' : '服务器重启，传输中断，等对方续传')
+    pause(s, s.item.dir === 'out' ? '服务器重启，传输中断，正在自动续传' : '服务器重启，传输中断，等待对方续传')
   }
 }
 

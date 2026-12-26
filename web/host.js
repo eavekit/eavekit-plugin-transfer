@@ -10,7 +10,7 @@ const DEFAULTS = {
   storagePrefix: 'transfer',
   lockName: 'transfer',
   shareCache: 'share-inbox',
-  nodeLabel: '经节点',
+  nodeLabel: '节点中转',
   nodeApp: 'eavekit-node'
 }
 

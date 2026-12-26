@@ -91,7 +91,7 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
     def _device(me, device_id: str):
         d = hub.get(device_id, me.id)
         if d is None:
-            raise HTTPException(409, "这台设备还没报到，请刷新页面")
+            raise HTTPException(409, "设备未注册，请刷新页面")
         return d
 
     @router.post("/hello")
@@ -138,13 +138,13 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
         src = _device(me, body.device_id)
         dst = hub.online(body.to)
         if dst is None:
-            raise HTTPException(404, "对方已离线，关了页面或锁屏超过两分钟")
+            raise HTTPException(404, "对方已离线（页面已关闭或锁屏超过 2 分钟）")
         if body.to_user is not None and body.to_user != dst.user_id:
-            raise HTTPException(409, "这台设备换了账号登录，请刷新设备列表后重新选择")
+            raise HTTPException(409, "此设备已更换登录账号，请刷新设备列表后重新选择")
         if dst.id == src.id:
-            raise HTTPException(400, "不能发给自己这台设备")
+            raise HTTPException(400, "不能发送给当前设备")
         if not body.files and not body.note.strip():
-            raise HTTPException(400, "没有要发的文件或文字")
+            raise HTTPException(400, "请选择文件或输入文字")
         files = [f.model_dump() for f in body.files]
         for f in files:
             f["name"] = os.path.basename(f["name"].replace("\\", "/")).replace("\r", "").replace("\n", "") or "未命名"
@@ -165,16 +165,16 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
         t = hub.transfer(body.tid)
         # 同时核对设备和账号：设备 id 被别的账号顶替（换号登录）后，旧传输不能被新账号接手
         if t is None or (d.id, me.id) not in ((t.src, t.src_user), (t.dst, t.dst_user)):
-            raise HTTPException(404, "没有这次传输，可能已过期")
+            raise HTTPException(404, "传输不存在或已过期")
         if body.type not in SIGNALS:
-            raise HTTPException(400, "消息类型不对")
+            raise HTTPException(400, "消息类型错误")
         is_src = d.id == t.src
         if body.type in ("accept", "reject", "done") and is_src:
-            raise HTTPException(400, "只有接收方能这样回")
+            raise HTTPException(400, "只有接收方可以执行此操作")
         if body.type == "relay" and not is_src:
             raise HTTPException(400, "只有发送方能发中转通知")
         if len(str(body.data or "")) > 64 * 1024:
-            raise HTTPException(413, "消息太大")
+            raise HTTPException(413, "消息过大")
         data = body.data
         if body.type == "accept":
             if t.state != "invited":
@@ -183,7 +183,7 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
             have = data.get("have") if isinstance(data, dict) else None
             if isinstance(have, list) and len(have) == len(t.files):
                 if not all(isinstance(h, int) and 0 <= h <= int(f["size"]) for h, f in zip(have, t.files, strict=True)):
-                    raise HTTPException(400, "续传位置不对")
+                    raise HTTPException(400, "续传位置错误")
                 t.offsets = have
             t.state = "accepted"
         elif body.type == "route" and isinstance(data, dict) and data.get("route") in ("direct", "node", "server"):
@@ -203,7 +203,7 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
         d = _device(me, device_id)
         t = hub.transfer(tid)
         if t is None or (d.id, me.id) != ((t.src, t.src_user) if sender else (t.dst, t.dst_user)):
-            raise HTTPException(404, "没有这次传输，可能已过期")
+            raise HTTPException(404, "传输不存在或已过期")
         if t.state in ("rejected", "cancelled", "failed", "done"):
             raise HTTPException(409, "这次传输已经结束")
         return d, t
@@ -213,9 +213,9 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
         """经服务器中转：发送方上传第 index 个文件，传完自动通知接收方来取；取走后立即删除。"""
         _, t = _transfer_for(me, device_id, tid, sender=True)
         if t.state != "accepted":
-            raise HTTPException(409, "对方还没接收")
+            raise HTTPException(409, "对方尚未接收")
         if not 0 <= index < len(t.files):
-            raise HTTPException(404, "没有这个文件")
+            raise HTTPException(404, "文件不存在")
         relay_mb = plugin.relay_mb
         limit = relay_mb * 1024 * 1024
         want = t.part_size(index)
@@ -233,7 +233,7 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
                         raise HTTPException(413, "文件比声明的大")
                     out.write(chunk)
             if size != want:
-                raise HTTPException(400, "文件没传完整")
+                raise HTTPException(400, "文件传输不完整")
         except OSError as e:
             path.unlink(missing_ok=True)
             if e.errno in (errno.ENOSPC, errno.EDQUOT):
@@ -255,9 +255,9 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
         """经服务器中转，分块版：发送方用站点的分块上传传完后调这个，把那份文件交给这次传输。"""
         _, t = _transfer_for(me, body.device_id, tid, sender=True)
         if t.state != "accepted":
-            raise HTTPException(409, "对方还没接收")
+            raise HTTPException(409, "对方尚未接收")
         if not 0 <= index < len(t.files):
-            raise HTTPException(404, "没有这个文件")
+            raise HTTPException(404, "文件不存在")
         if plugin.take_upload is None:
             raise HTTPException(404, "这里不支持分块上传")
         size = t.part_size(index)
@@ -277,7 +277,7 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
         _, t = _transfer_for(me, device_id, tid, sender=False)
         path = t.relay.get(index)
         if path is None or not path.is_file():
-            raise HTTPException(404, "中转文件不在了，可能已被取走或过期")
+            raise HTTPException(404, "中转文件不存在，可能已被接收或过期")
         t.relay.pop(index, None)
         return FileResponse(path, media_type="application/octet-stream", filename=t.files[index]["name"],
                             background=BackgroundTask(path.unlink, missing_ok=True))
@@ -302,10 +302,10 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
     def _node_get(t, data: Any) -> dict[str, Any]:
         """发送方说「第 i 个文件已传到节点 X 的某个地址」：由服务器签下载链接转给接收方（不转发发送方给的网址）。"""
         if not isinstance(data, dict):
-            raise HTTPException(400, "中转通知格式不对")
+            raise HTTPException(400, "中转通知格式错误")
         index = data.get("index")
         if not isinstance(index, int) or not 0 <= index < len(t.files):
-            raise HTTPException(400, "没有这个文件")
+            raise HTTPException(400, "文件不存在")
         if data.get("via") != "node":
             raise HTTPException(400, "服务器中转由上传接口自动通知")
         name, base = str(data.get("node", "")), str(data.get("base", ""))
@@ -316,7 +316,7 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
                         t.route = "node"
                         return {"via": "node", "index": index, "node": name, "base": b, "https": secure,
                                 "ping": f"{b}/ping", "url": _node_link(n, b, "get", t, index)}
-        raise HTTPException(404, "这台节点不在线了")
+        raise HTTPException(404, "节点已离线")
 
     @router.get("/stats")
     async def stats(me=login):

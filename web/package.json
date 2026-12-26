@@ -1,0 +1,35 @@
+{
+  "name": "eavekit-transfer-web",
+  "version": "0.2.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./page.js": "./page.js",
+    "./page.css": "./page.css",
+    "./plugin.js": "./plugin.js"
+  },
+  "files": [
+    "clock.js",
+    "core.js",
+    "host.js",
+    "index.js",
+    "meter.js",
+    "page.css",
+    "page.js",
+    "parts.js",
+    "plugin.js",
+    "receive.js",
+    "records.js",
+    "send.js",
+    "store.js"
+  ],
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "eavekit-web": "^0.1.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

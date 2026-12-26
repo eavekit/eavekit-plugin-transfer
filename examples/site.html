@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>快传例子</title>
+<script type="importmap">{ "imports": { "vue": "https://cdn.jsdelivr.net/npm/vue@3.5/dist/vue.esm-browser.prod.js" } }</script>
+<div id="app">
+  <p>本机：{{ tx.me?.name || '正在上线' }}</p>
+  <input type="file" multiple @change="files = [...$event.target.files]">
+  <input v-model="text" placeholder="或者写一段文字">
+  <h3>点一台设备发过去</h3>
+  <button v-for="p in tx.peers" :key="p.id" class="peer" @click="send(p)">{{ p.user_name }} · {{ p.name }}</button>
+  <p v-if="!tx.peers.length">还没有别的设备</p>
+  <div v-for="inv in tx.incoming" :key="inv.tid" class="invite">
+    {{ inv.from.user_name }} 想发来 {{ inv.files.map((f) => f.name).join('、') }}
+    <button class="accept" @click="accept(inv)">接收</button> <button @click="reject(inv)">拒绝</button>
+  </div>
+  <p v-for="t in tx.texts" :key="t.at" class="text">{{ t.dir === 'in' ? '收到' : '发出' }}：{{ t.text }}</p>
+  <div v-for="it in tx.items" :key="it.id" class="item">
+    {{ it.files.map((f) => f.name).join('、') }} {{ it.state }} {{ it.routeText }} {{ it.error }}
+    <progress :value="it.done" :max="it.total || 1"></progress>
+    <template v-for="r in it.results"><button v-if="r.complete" @click="openResult(r)">打开 {{ r.name }}</button></template>
+  </div>
+  <p>{{ error }}</p>
+</div>
+<script type="module">
+import { createApp, ref } from 'vue'
+import { accept, configureTransfer, openResult, refreshPeers, reject, sendFiles, sendText, startTransfer, tx } from '/transfer/index.js'
+
+const me = new URLSearchParams(location.search).get('me') || ''
+const auth = { Authorization: `Demo ${me}` }
+const url = (path, params = {}) => `/api${path}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined))}`
+
+// 出错时抛 Error：status 用来判断设备要不要重新报到，data 里带后端给的 device_taken
+async function request(path, params, opts = {}) {
+  const res = await fetch(url(path, params), { ...opts, headers: { ...auth, ...opts.headers } })
+  if (res.ok) return res
+  const detail = (await res.json().catch(() => ({}))).detail
+  throw Object.assign(new Error(detail?.message || detail || `HTTP ${res.status}`), { status: res.status, data: detail })
+}
+const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+configureTransfer({
+  userId: me,
+  get: async (path, params) => (await request(path, params)).json(),
+  post: async (path, body) => (await request(path, {}, json(body))).json(),
+  poll: async (path, params, signal) => (await request(path, params, { signal, cache: 'no-store' })).json(),
+  download: (path, params) => request(path, params),
+  beacon: (path, body) => { request(path, {}, { ...json(body), keepalive: true }).catch(() => {}) },
+  put: (path, params, file) => request(path, params, { method: 'PUT', body: file }),
+  errorKind: (e) => (e.status === 409 ? 'gone' : '')
+})
+startTransfer()
+setInterval(refreshPeers, 3000)
+
+createApp({
+  setup() {
+    const files = ref([])
+    const text = ref('')
+    const error = ref('')
+    async function send(p) {
+      error.value = ''
+      try {
+        if (text.value.trim()) await sendText(p, text.value)
+        if (files.value.length) await sendFiles(p, files.value)
+        text.value = ''
+      } catch (e) { error.value = e.message }
+    }
+    return { accept, error, files, openResult, reject, send, text, tx }
+  }
+}).mount('#app')
+</script>
+</html>

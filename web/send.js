@@ -47,7 +47,7 @@ export const pick = (p) => ({ id: p.id, name: p.name, user_name: p.user_name, mi
 export async function readClipboard() {
   const out = { files: [], text: '' }
   const cb = navigator.clipboard
-  if (!cb) throw new Error('当前浏览器不支持读取剪贴板，请用 Ctrl+V 粘贴到快传里')
+  if (!cb) throw new Error('当前浏览器不支持读取剪贴板，请用 Ctrl+V 粘贴到此页面')
   if (cb.read) {
     try {
       for (const item of await cb.read()) {
@@ -67,7 +67,7 @@ export async function readClipboard() {
   try {
     out.text = await cb.readText()
   } catch {
-    throw new Error('没有读取剪贴板的权限：在地址栏左边的网站设置里允许「剪贴板」，或用 Ctrl+V 粘贴')
+    throw new Error('没有读取剪贴板的权限：在地址栏左边的网站设置里允许“剪贴板”，或用 Ctrl+V 粘贴')
   }
   return out
 }
@@ -189,7 +189,7 @@ async function onSenderMsg(s, m) {
   if (m.type === 'cancel') return finish(s, 'cancelled', '对方已取消')
   if (m.type === 'failed') {
     if (m.data?.resumable) return pause(s, '对方传输中断，对方在线后自动续传')
-    return finish(s, 'failed', '对方发生错误')
+    return finish(s, 'failed', '传输失败，对方设备出错，请重新发送')
   }
   if (m.type === 'done') {
     it.done = it.total
@@ -242,7 +242,7 @@ async function pushDirect(s) {
   const dc = s.dc
   const waitDrain = () => new Promise((resolve, reject) => {
     dc.onbufferedamountlow = () => { dc.onbufferedamountlow = null; resolve() }
-    dc.onerror = (e) => reject(new Error(e.error?.message || '连接出错'))
+    dc.onerror = (e) => reject(new Error(e.error?.message || '连接失败，请检查网络后重试'))
   })
   for (let i = 0; i < s.files.length; i++) {
     if (s.full[i]) continue
@@ -339,7 +339,7 @@ async function relayOne(s, i, isRetry) {
   const f = s.parts[i] // 续传时是剩下的那段
   const max = (tx.config.relay_mb || 0) * 1024 * 1024
   if (f.size > max) {
-    const why = max ? `「${f.name}」超过服务器中转上限 ${tx.config.relay_mb} MB` : '服务器中转已关闭'
+    const why = max ? `“${f.name}”超过服务器中转上限 ${tx.config.relay_mb} MB` : '服务器中转已关闭'
     signal(s.tid, 'failed').catch(() => {})
     return finish(s, 'failed', `直连失败，${why}。请连接到同一网络后重试`)
   }
@@ -387,7 +387,7 @@ function putWithProgress(url, file, headers, it, local) {
       if (it) it.done += file.size - sent
       resolve()
     }
-    x.onerror = () => reject(new Error('上传失败，网络出错'))
+    x.onerror = () => reject(new Error('上传失败，请检查网络后重试'))
     x.send(file)
   })
 }

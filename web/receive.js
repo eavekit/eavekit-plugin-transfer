@@ -15,7 +15,7 @@ export function onInvite(m) {
     if (m.from.mine && tx.autoCopy && document.hasFocus() && navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(m.note).then(() => { entry.copied = true; saveTexts() }).catch(() => {})
     }
-    notifySystem(`${m.from.mine ? '你的' : m.from.user_name + ' 的'}「${m.from.name}」发来一段文字`, m.note)
+    notifySystem(`${m.from.mine ? '你的' : m.from.user_name + ' 的'}“${m.from.name}”发来一段文字`, m.note)
     tx.open = true
     return
   }
@@ -223,7 +223,7 @@ async function completeFile(s, i) {
   const r = it.results[i]
   const k = await sinkFor(it, i)
   await sinkFlush(k)
-  if (k.bytes !== r.size) throw new Error(`「${r.name}」大小不一致`)
+  if (k.bytes !== r.size) throw new Error(`“${r.name}”大小不一致`)
   const blob = k.mem ? new Blob(k.mem, { type: r.type || 'application/octet-stream' }) : await store.fileBlob(it.id, i, r.type)
   sinks.delete(`${it.id}|${i}`)
   r.complete = true
@@ -274,7 +274,7 @@ export async function writeOut(r) {
   const it = tx.items.find((x) => x.id === r._id)
   if (!it?.dirHandle) return
   const blob = await ensureBlob(r)
-  if (!(await writeToDir(it, r._i, blob, true))) throw new Error('没有这个文件夹的写入权限')
+  if (!(await writeToDir(it, r._i, blob, true))) throw new Error('没有此文件夹的写入权限，请重新选择文件夹')
   save(it, true)
 }
 
@@ -337,7 +337,7 @@ export async function ensureBlob(r) {
   if (r.blob) return r.blob
   if (!r.stored) return null
   const blob = await store.fileBlob(r._id, r._i, r.type)
-  if (blob.size !== r.size) throw new Error('本机存的文件不完整，可能被浏览器清理了')
+  if (blob.size !== r.size) throw new Error('本机文件不完整，可能已被浏览器清理，请对方重新发送')
   r.blob = markRaw(blob)
   r.url = URL.createObjectURL(blob)
   return blob
@@ -379,7 +379,7 @@ export async function openResult(r) {
     if ((await r.handle.queryPermission?.({ mode: 'read' })) === 'prompt') await r.handle.requestPermission({ mode: 'read' })
     blob = await r.handle.getFile()
   }
-  if (!blob) throw new Error('本机已没有此文件')
+  if (!blob) throw new Error('文件已不在本机，请对方重新发送')
   const t = fileType(r.name, r.type)
   if (!PREVIEW.test(t)) return saveResult(r)
   // 文本按 UTF-8 显示（不然中文会乱码）；SVG、HTML 一律当纯文本，不在后台的源下执行
@@ -400,7 +400,7 @@ function autoSave(it) {
 // 站点把收到的文件存到别处用：取内容，存完把去处记在 r.saved 上
 export async function resultFile(r) {
   const blob = r.blob || (await ensureBlob(r)) || (r.handle && (await r.handle.getFile()))
-  if (!blob) throw new Error('本机已没有此文件')
+  if (!blob) throw new Error('文件已不在本机，请对方重新发送')
   return new File([blob], r.name, { type: r.type || 'application/octet-stream' })
 }
 

@@ -24,6 +24,7 @@ export const LINK_MS = 30000 // 接收方点了接收后，等对方开始连接
 export const tx = reactive({
   supported: typeof RTCPeerConnection !== 'undefined',
   online: false,
+  failed: false, // 上一次没连上，正在隔一会儿再试
   cellular: false, // 本机在移动网络上（只有安卓 Chrome 能知道）
   otherTab: false, // 另一个标签页在线
   me: null,
@@ -110,6 +111,7 @@ async function hello() {
   setOffset(r.config.utc_offset)
   tx.cellular = !!r.device.cellular
   tx.online = true
+  tx.failed = false
   restoreRecords().then(nudgeSenders)
 }
 
@@ -204,6 +206,7 @@ async function loop() {
       const kind = host.errorKind(e)
       if (kind === 'gone') { tx.online = false; serverRestarted(); continue } // 服务器重启过：重新报到
       tx.online = false
+      tx.failed = true
       if (kind === 'blocked') { // 后台轮询被封了只提示一次，并且慢点重试
         if (!banned) host.onBlocked(e)
         banned = true

@@ -48,12 +48,12 @@ class TransferPlugin(Plugin):
     title = "快传"
     tags = ("文件", "工具")
     protocol = "0.1"
-    version = "0.2.1"
+    version = "0.2.2"
     project = "eavekit/eavekit-plugin-transfer"
     settings = (
-        Setting("transfer_relay_mb", "快传经服务器中转上限", 50, "单个文件大小上限，0 表示不使用服务器中转", unit="MB", least=0),
-        Setting("transfer_node_relay", "快传经节点中转", True, "浏览器直连失败时先试经同一局域网的节点中转"),
-        Setting("transfer_ice_servers", "快传 STUN 服务器", "", "多个用逗号分隔，同一局域网内无需使用"),
+        Setting("transfer_relay_mb", "服务器中转上限", 50, "单个文件大小上限，0 表示不使用服务器中转", unit="MB", least=0),
+        Setting("transfer_node_relay", "节点中转", True, "浏览器直连失败时，优先使用同一局域网内的节点中转"),
+        Setting("transfer_ice_servers", "STUN 服务器", "", "多个用逗号分隔，同一局域网内无需使用"),
     )
     polls = ("/transfer/poll",)
     large_bodies = (("PUT", "/transfer/relay/{tid}/{index}"),)

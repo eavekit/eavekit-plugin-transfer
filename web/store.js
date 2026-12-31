@@ -20,7 +20,7 @@ function db() {
         if (!d.objectStoreNames.contains('parts')) d.createObjectStore('parts')
       }
       // 有的浏览器（无痕、存储被禁用、Safari 偶发）打开一直没有回音：3 秒没打开就当用不了，退回内存
-      const t = setTimeout(() => { usable = false; reject(new Error('本机存储打不开')) }, 3000)
+      const t = setTimeout(() => { usable = false; reject(new Error('无法打开本机存储，请检查浏览器的隐私设置')) }, 3000)
       req.onsuccess = () => { clearTimeout(t); resolve(req.result) }
       req.onerror = () => { clearTimeout(t); usable = false; reject(req.error) }
       req.onblocked = () => { clearTimeout(t); usable = false; reject(new Error('本机存储被占用')) }
@@ -40,7 +40,7 @@ function run(store, mode, fn) {
     Promise.resolve(fn(t.objectStore(store))).then((v) => { out = v })
     t.oncomplete = () => resolve(out)
     t.onerror = () => reject(t.error)
-    t.onabort = () => reject(t.error || new Error('本机存储写入失败，可能是空间不够'))
+    t.onabort = () => reject(t.error || new Error('本机存储写入失败，可能是空间不足，请清理后重试'))
   }))
 }
 

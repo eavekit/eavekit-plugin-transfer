@@ -109,9 +109,9 @@ startTransfer()
 
 | 键 | 名称 | 默认 | 说明 |
 |---|---|---|---|
-| `transfer_relay_mb` | 快传经服务器中转上限 | 50 | 服务器中转的单个文件上限，单位 MB，0 表示不使用服务器中转 |
-| `transfer_node_relay` | 快传经节点中转 | 开 | 直连失败时先尝试通过节点中转 |
-| `transfer_ice_servers` | 快传 STUN 服务器 | 空 | 额外的 STUN 服务器，多个用逗号分隔，同一局域网内无需使用 |
+| `transfer_relay_mb` | 服务器中转上限 | 50 | 服务器中转的单个文件上限，单位 MB，0 表示不使用服务器中转 |
+| `transfer_node_relay` | 节点中转 | 开 | 直连失败时先尝试通过节点中转 |
+| `transfer_ice_servers` | STUN 服务器 | 空 | 额外的 STUN 服务器，多个用逗号分隔，同一局域网内无需使用 |
 
 ## 权限
 
@@ -146,7 +146,7 @@ startTransfer()
 
 ## 升级记录
 
-### 0.2.1
+### 0.2.2
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 

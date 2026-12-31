@@ -172,13 +172,13 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
         if body.type in ("accept", "reject", "done") and is_src:
             raise HTTPException(400, "只有接收方可以执行此操作")
         if body.type == "relay" and not is_src:
-            raise HTTPException(400, "只有发送方能发中转通知")
+            raise HTTPException(400, "只有发送方可以执行此操作")
         if len(str(body.data or "")) > 64 * 1024:
             raise HTTPException(413, "消息过大")
         data = body.data
         if body.type == "accept":
             if t.state != "invited":
-                raise HTTPException(409, "这次传输已经结束")
+                raise HTTPException(409, "此传输已结束")
             # 续传：接收方说每个文件已经有多少字节，中转时只收后面那段
             have = data.get("have") if isinstance(data, dict) else None
             if isinstance(have, list) and len(have) == len(t.files):
@@ -205,7 +205,7 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
         if t is None or (d.id, me.id) != ((t.src, t.src_user) if sender else (t.dst, t.dst_user)):
             raise HTTPException(404, "传输不存在或已过期")
         if t.state in ("rejected", "cancelled", "failed", "done"):
-            raise HTTPException(409, "这次传输已经结束")
+            raise HTTPException(409, "此传输已结束")
         return d, t
 
     @router.put("/relay/{tid}/{index}")
@@ -230,14 +230,14 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
                 async for chunk in request.stream():
                     size += len(chunk)
                     if size > want:
-                        raise HTTPException(413, "文件比声明的大")
+                        raise HTTPException(413, "文件大小与声明不一致，请重新发送")
                     out.write(chunk)
             if size != want:
                 raise HTTPException(400, "文件传输不完整")
         except OSError as e:
             path.unlink(missing_ok=True)
             if e.errno in (errno.ENOSPC, errno.EDQUOT):
-                raise HTTPException(507, "服务器磁盘满了，暂时存不下，请联系管理员清理空间") from None
+                raise HTTPException(507, "服务器磁盘空间不足，请联系管理员清理空间") from None
             raise
         except BaseException:
             path.unlink(missing_ok=True)
@@ -259,7 +259,7 @@ def build_router(plugin: "TransferPlugin") -> APIRouter:
         if not 0 <= index < len(t.files):
             raise HTTPException(404, "文件不存在")
         if plugin.take_upload is None:
-            raise HTTPException(404, "这里不支持分块上传")
+            raise HTTPException(404, "此站点不支持分块上传")
         size = t.part_size(index)
         dest = hub.relay_dir() / f"{tid}-{index}-{secrets.token_hex(4)}.bin"
         plugin.take_upload(body.upload_id, me.id, size, dest)

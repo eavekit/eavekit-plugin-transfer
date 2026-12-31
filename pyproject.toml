@@ -1,6 +1,6 @@
 [project]
 name = "eavekit-transfer"
-version = "0.2.1+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
+version = "0.2.1+eave"  # 发版改这里、插件类里的 version、web/package.json、CHANGELOG.md 和 README.md 的升级记录，测试会核对
 description = "在设备之间传输文件和文字，只需浏览器"
 readme = "README.md"
 requires-python = ">=3.12"

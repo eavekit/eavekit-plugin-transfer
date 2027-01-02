@@ -118,3 +118,15 @@ def test_old_poll_does_not_take_messages(tmp_path):
         assert await hub.poll(d, 5) == [{"n": 2}]
 
     asyncio.run(run())
+
+
+def test_in_english(tmp_path):
+    """同一台设备，没起名的部分按看的人的语言写。"""
+    site = Site(tmp_path)
+    site.languages = ("zh-CN", "en")
+    kit, c, _ = connect(site)
+    seen = [c.get("/transfer/peers?device_id=device-a", headers={**A, "accept-language": x}).json()["items"][0] for x in ("zh-CN", "en")]
+    assert [(p["user_name"], p["name"]) for p in seen] == [("用户 2", "电脑"), ("User 2", "Computer")]
+    r = c.get("/transfer/peers?device_id=device-x", headers={**A, "accept-language": "en"})
+    assert (r.status_code, r.json()["detail"]) == (409, "This device isn't registered. Refresh the page")
+    kit.stop()

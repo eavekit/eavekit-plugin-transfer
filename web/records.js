@@ -1,6 +1,6 @@
 // 局域网快传的收发记录和会话收尾：记录存在本机 IndexedDB，刷新后还在。
 import { markRaw, reactive, toRaw } from 'vue'
-import { host } from './host.js'
+import { host, t } from './host.js'
 import { meter } from './meter.js'
 import * as store from './store.js'
 import { owner, sessions, signal, tx } from './core.js'
@@ -85,13 +85,13 @@ export function restoreRecords() {
       if (ACTIVE.includes(r.state)) {
         if (r.dir === 'in' && r.tid) nudges.add(r.tid)
         r.state = 'paused'
-        r.error = r.dir === 'out' ? '页面刷新，传输中断，请点击“继续传输”并重新选择文件' : '页面刷新，传输中断，等待对方续传'
+        r.error = r.dir === 'out' ? t('refresh.out') : t('refresh.in')
       }
       const it = reactive({ ...BLANK, ...r, dirHandle: r.dirHandle ? markRaw(r.dirHandle) : null })
       it.results = r.results.map((x, i) => ({ url: '', blob: null, ...x, handle: x.handle ? markRaw(x.handle) : null, _id: it.id, _i: i }))
       if (it.state === 'paused' && now - (it.ended || it.started) > PARTIAL_DAYS * 864e5) {
         it.state = 'failed'
-        it.error = '续传超时，已取消'
+        it.error = t('resume.late')
         dropIncomplete(it)
         save(it, true)
       }
@@ -158,11 +158,9 @@ export function clearItems() {
 // 计时从对方点「接收」后开始（等对方点接收的时间不算）
 export const speedMeter = (it) => meter(it)
 
-const ROUTES = { lan: '局域网直连', p2p: '直连', server: '服务器中转' }
-
 export function setRoute(it, key, extra = '') {
   it.route = key
-  it.routeText = (key === 'node' ? host.nodeLabel : ROUTES[key]) + (extra ? ` ${extra}` : '')
+  it.routeText = ((key === 'node' && host.nodeLabel) || t(`route.${key}`)) + (extra ? ` ${extra}` : '')
 }
 
 // 直连走的是哪条路：两头都是内网地址（host 候选）就是局域网直连

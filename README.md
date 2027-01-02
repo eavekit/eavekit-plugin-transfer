@@ -15,12 +15,13 @@
 - 在浏览器之间直接传输文件和文字，服务器只负责建立连接。
 - 无法直连时，依次通过节点和服务器中转，中断后自动续传。
 - 不使用数据库，没有数据表。
+- 界面支持简体中文和英文。
 
 `examples/site.py` 和 `examples/site.html` 是可以直接运行的例子，运行方法见文件开头。
 
 ## 安装和开关
 
-需要协议 0.1，不需要数据库和额外的包。
+需要协议 0.1、框架 0.1.32，不需要数据库和额外的包。
 
 ```python
 kit = Kit(Site(), [TransferPlugin()])
@@ -57,7 +58,7 @@ import transfer from 'eavekit-transfer-web/page.js'
 
 ### 自行编写页面
 
-逻辑在安装包 `eavekit-transfer-web` 中，只依赖 Vue 3.5。先提供站点的请求函数，再启动，页面读取 `tx`：
+逻辑在安装包 `eavekit-transfer-web` 中，依赖 Vue 3.5 和 `eavekit-web`。先提供站点的请求函数，再启动，页面读取 `tx`：
 
 ```js
 import { configureTransfer, sendFiles, startTransfer, tx } from 'eavekit-transfer-web'

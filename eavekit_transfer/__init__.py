@@ -8,11 +8,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from eavekit import Plugin, Setting
+from eavekit import Plugin, Setting, i18n
 from fastapi import HTTPException
 
 from .routes import build_router, relay_sig
 from .state import Hub
+from .text import T
 
 __all__ = ["RelayNode", "TransferPlugin", "relay_sig"]
 
@@ -27,11 +28,11 @@ class RelayNode:
 
 
 def _name(user: Any) -> str:
-    return f"用户 {user.id}"
+    return T("user", id=user.id)
 
 
 def _taken() -> Exception:
-    return HTTPException(403, {"message": "此设备正被其他账号使用，请稍后重试", "device_taken": True})
+    return HTTPException(403, {"message": i18n.local(T("taken")), "device_taken": True})
 
 
 class TransferPlugin(Plugin):
@@ -51,9 +52,9 @@ class TransferPlugin(Plugin):
     version = "0.2.2"
     project = "eavekit/eavekit-plugin-transfer"
     settings = (
-        Setting("transfer_relay_mb", "服务器中转上限", 50, "单个文件大小上限，0 表示不使用服务器中转", unit="MB", least=0),
-        Setting("transfer_node_relay", "节点中转", True, "浏览器直连失败时，优先使用同一局域网内的节点中转"),
-        Setting("transfer_ice_servers", "STUN 服务器", "", "多个用逗号分隔，同一局域网内无需使用"),
+        Setting("transfer_relay_mb", T("set.relay"), 50, T("set.relay.help"), unit="MB", least=0),
+        Setting("transfer_node_relay", T("set.node"), True, T("set.node.help")),
+        Setting("transfer_ice_servers", T("set.ice"), "", T("set.ice.help")),
     )
     polls = ("/transfer/poll",)
     large_bodies = (("PUT", "/transfer/relay/{tid}/{index}"),)

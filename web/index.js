@@ -1,4 +1,4 @@
-// 局域网快传的前端逻辑：浏览器之间直接传文件（WebRTC DataChannel），服务器只牵线。只依赖 Vue，不带页面和样式。
+// 局域网快传的前端逻辑：浏览器之间直接传文件（WebRTC DataChannel），服务器只牵线。依赖 Vue 和 eavekit-web 的 i18n.js，不带页面和样式。
 //
 // 发送：invite → 对方接收 → 交换 SDP / ICE → DataChannel 打开后按块发（256 KB 一块，缓冲区满了就等）。
 // 直连 10 秒内连不上：先试经同一局域网的节点中转（浏览器 PUT 到节点、对方从节点 GET），
@@ -27,7 +27,8 @@
 //     onBlocked(e)                   被封时提示一次
 //     icon                           系统通知的图标
 //     storagePrefix  lockName  shareCache   本机存储、标签页锁、系统分享暂存用的名字，上线后别改，改了旧记录就看不到
-//     nodeLabel                      经节点中转时显示的字
+//     lang()                         现在用的语言，例如 zh-CN、en，不给就是中文
+//     nodeLabel                      经节点中转时显示的字，不给就用默认的
 //     nodeApp                        节点的 /ping 回的 app 是什么，用来认出真是自己的节点，默认 eavekit-node
 
 export { configureTransfer, defaultName, deviceName, refreshPeers, rename, rescan, startTransfer, tx } from './core.js'

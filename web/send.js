@@ -1,6 +1,6 @@
 // 局域网快传的发送：文字、剪贴板、文件，直连不通时经节点或服务器中转，断了自动续传。
 import { stamp } from './clock.js'
-import { host } from './host.js'
+import { host, t } from './host.js'
 import { ANSWER_MS, CHUNK, CONNECT_MS, HIGH_WATER, PROBE_MS, TEXTS_KEEP, TEXT_MAX, deviceId, key, loadJson, sessions, signal, textsKey, tx } from './core.js'
 import { ACTIVE, RESUME_FOR, addIce, closePeer, directKind, dropIncomplete, finish, newId, newItem, newPeer, outFiles, pause, removeItem, resumeTimers, save, setRemote, setRoute, speedMeter } from './records.js'
 
@@ -34,7 +34,7 @@ export async function sendText(peer, text) {
   text = text.trim()
   if (!text) return
   if (text.length > TEXT_MAX) {
-    const f = new File([text], `文字-${stamp(Date.now()).replace(/[-:]/g, '').replace(' ', '-')}${String(new Date().getSeconds()).padStart(2, '0')}.txt`, { type: 'text/plain' })
+    const f = new File([text], `${t('file.text')}-${stamp(Date.now()).replace(/[-:]/g, '').replace(' ', '-')}${String(new Date().getSeconds()).padStart(2, '0')}.txt`, { type: 'text/plain' })
     return sendFiles(peer, [f])
   }
   await sendFiles(peer, [], text)
@@ -47,27 +47,27 @@ export const pick = (p) => ({ id: p.id, name: p.name, user_name: p.user_name, mi
 export async function readClipboard() {
   const out = { files: [], text: '' }
   const cb = navigator.clipboard
-  if (!cb) throw new Error('当前浏览器不支持读取剪贴板，请用 Ctrl+V 粘贴到此页面')
+  if (!cb) throw new Error(t('clip.none'))
   if (cb.read) {
     try {
       for (const item of await cb.read()) {
         const img = item.types.find((t) => t.startsWith('image/'))
         if (img) {
           const blob = await item.getType(img)
-          out.files.push(new File([blob], `剪贴板图片-${Date.now()}.${img.split('/')[1] || 'png'}`, { type: img }))
+          out.files.push(new File([blob], `${t('file.image')}-${Date.now()}.${img.split('/')[1] || 'png'}`, { type: img }))
         } else if (item.types.includes('text/plain') && !out.text) {
           out.text = await (await item.getType('text/plain')).text()
         }
       }
       return out
     } catch (e) {
-      if (e.name === 'NotAllowedError' && !cb.readText) throw new Error('没有读取剪贴板的权限')
+      if (e.name === 'NotAllowedError' && !cb.readText) throw new Error(t('clip.no'))
     }
   }
   try {
     out.text = await cb.readText()
   } catch {
-    throw new Error('没有读取剪贴板的权限：在地址栏左边的网站设置里允许“剪贴板”，或用 Ctrl+V 粘贴')
+    throw new Error(t('clip.how'))
   }
   return out
 }
@@ -75,10 +75,10 @@ export async function readClipboard() {
 // 一键把剪贴板发过去（设备卡片上的按钮）
 export async function sendClipboard(peer) {
   const { files, text } = await readClipboard()
-  if (!files.length && !text.trim()) throw new Error('剪贴板为空')
+  if (!files.length && !text.trim()) throw new Error(t('clip.empty'))
   if (text.trim()) await sendText(peer, text)
   if (files.length) await sendFiles(peer, files)
-  return files.length ? `${files.length} 张图片` : '文字'
+  return files.length ? t('images', { n: files.length }) : t('file.text')
 }
 
 export async function copyText(t) {
@@ -115,12 +115,12 @@ async function startSend(it, isResume) {
   const s = { tid: r.tid, item: it, files, parts: files, have: files.map(() => 0), full: files.map(() => false), base: 0 }
   s.timer = setTimeout(() => {
     signal(s.tid, 'cancel').catch(() => {})
-    if (isResume) pause(s, '对方未响应，稍后自动重试')
-    else finish(s, 'failed', '对方未响应')
+    if (isResume) pause(s, t('quiet.again'))
+    else finish(s, 'failed', t('quiet'))
   }, isResume ? 30000 : ANSWER_MS)
   s.on = (m) => onSenderMsg(s, m).catch((e) => {
     signal(s.tid, 'failed', { resumable: true }).catch(() => {})
-    pause(s, `传输中断：${e.message}`)
+    pause(s, t('cut', { why: e.message }))
   })
   sessions.set(r.tid, s)
   save(it, true)
@@ -132,7 +132,7 @@ export function scheduleResume(it) {
   const st = resumeTimers.get(`${it.id}|st`) || { until: Date.now() + RESUME_FOR, tries: 0 }
   resumeTimers.set(`${it.id}|st`, st)
   if (Date.now() > st.until) {
-    it.error = `${it.error}，已停止自动续传，可点击“继续传输”重试`
+    it.error = t('gave.up', { why: it.error })
     return
   }
   st.tries += 1
@@ -166,10 +166,10 @@ export async function resumeSend(it, picked = null) {
       if (k < 0) missing.push(f.name)
       else got.push(pool.splice(k, 1)[0])
     }
-    if (missing.length) throw new Error(`文件不匹配，名称和大小须一致：${missing.slice(0, 3).join('、')}${missing.length > 3 ? ' 等' : ''}`)
+    if (missing.length) throw new Error(t('wrong.files', { names: missing.slice(0, 3).join(t('list')), more: missing.length > 3 ? 'yes' : 'no' }))
     outFiles.set(it.id, got)
   }
-  if (!outFiles.has(it.id)) throw new NeedFiles('请重新选择要续传的文件')
+  if (!outFiles.has(it.id)) throw new NeedFiles(t('pick.again'))
   resumeTimers.delete(`${it.id}|st`)
   await startSend(it, true)
 }
@@ -177,7 +177,7 @@ export async function resumeSend(it, picked = null) {
 // 重发（新的一次传输）：页面刷新过的要重新选文件
 export async function resend(it, picked = null) {
   const files = picked || outFiles.get(it.id)
-  if (!files) throw new NeedFiles('请重新选择要发送的文件')
+  if (!files) throw new NeedFiles(t('pick.send'))
   return sendFiles(it.peer, files)
 }
 
@@ -185,11 +185,11 @@ export const hasFiles = (it) => outFiles.has(it.id)
 
 async function onSenderMsg(s, m) {
   const it = s.item
-  if (m.type === 'reject') return finish(s, 'rejected', '对方已拒绝')
-  if (m.type === 'cancel') return finish(s, 'cancelled', '对方已取消')
+  if (m.type === 'reject') return finish(s, 'rejected', t('peer.reject'))
+  if (m.type === 'cancel') return finish(s, 'cancelled', t('peer.cancel'))
   if (m.type === 'failed') {
-    if (m.data?.resumable) return pause(s, '对方传输中断，对方在线后自动续传')
-    return finish(s, 'failed', '传输失败，对方设备出错，请重新发送')
+    if (m.data?.resumable) return pause(s, t('peer.cut'))
+    return finish(s, 'failed', t('peer.failed'))
   }
   if (m.type === 'done') {
     it.done = it.total
@@ -226,7 +226,7 @@ async function onSenderMsg(s, m) {
   dc.onmessage = (e) => { // 对方经直连确认收齐（服务器重启过也能确认）
     if (typeof e.data === 'string' && JSON.parse(e.data).k === 'done') { it.done = it.total; resumeTimers.delete(`${it.id}|st`); finish(s, 'done') }
   }
-  dc.onclose = () => { if (s.direct && it.state === 'sending' && !s.directDone) directBroke(s, new Error('连接断开')) }
+  dc.onclose = () => { if (s.direct && it.state === 'sending' && !s.directDone) directBroke(s, new Error(t('closed'))) }
   await pc.setLocalDescription(await pc.createOffer())
   await signal(s.tid, 'sdp', pc.localDescription.toJSON())
 }
@@ -242,7 +242,7 @@ async function pushDirect(s) {
   const dc = s.dc
   const waitDrain = () => new Promise((resolve, reject) => {
     dc.onbufferedamountlow = () => { dc.onbufferedamountlow = null; resolve() }
-    dc.onerror = (e) => reject(new Error(e.error?.message || '连接失败，请检查网络后重试'))
+    dc.onerror = (e) => reject(new Error(e.error?.message || t('connect.fail')))
   })
   for (let i = 0; i < s.files.length; i++) {
     if (s.full[i]) continue
@@ -251,7 +251,7 @@ async function pushDirect(s) {
     it.curIndex = i
     dc.send(JSON.stringify({ k: 'file', i, name: f.name, size: f.size, type: f.type, from: s.have[i] }))
     for (let off = s.have[i]; off < f.size; off += CHUNK) {
-      if (dc.readyState !== 'open') throw new Error('连接断开')
+      if (dc.readyState !== 'open') throw new Error(t('closed'))
       const buf = await f.slice(off, off + CHUNK).arrayBuffer()
       if (dc.bufferedAmount > HIGH_WATER) await waitDrain()
       dc.send(buf)
@@ -268,13 +268,13 @@ async function pushDirect(s) {
 function directBroke(s, e) {
   if (!ACTIVE.includes(s.item.state)) return
   signal(s.tid, 'failed', { resumable: true }).catch(() => {})
-  pause(s, `直连中断：${e.message}，对方在线时自动续传`)
+  pause(s, t('direct.cut', { why: e.message }))
 }
 
 function relayBroke(s, e) {
   if (!ACTIVE.includes(s.item.state)) return
   signal(s.tid, 'failed', { resumable: true }).catch(() => {})
-  pause(s, `中转失败：${e.message}，稍后自动续传`)
+  pause(s, t('relay.fail', { why: e.message }))
 }
 
 async function fallback(s) {
@@ -339,9 +339,8 @@ async function relayOne(s, i, isRetry) {
   const f = s.parts[i] // 续传时是剩下的那段
   const max = (tx.config.relay_mb || 0) * 1024 * 1024
   if (f.size > max) {
-    const why = max ? `“${f.name}”超过服务器中转上限 ${tx.config.relay_mb} MB` : '服务器中转已关闭'
     signal(s.tid, 'failed').catch(() => {})
-    return finish(s, 'failed', `直连失败，${why}。请连接到同一网络后重试`)
+    return finish(s, 'failed', max ? t('no.direct.big', { name: f.name, mb: tx.config.relay_mb }) : t('no.direct.off'))
   }
   if (isRetry) setRoute(it, 'server')
   it.curName = f.name
@@ -383,11 +382,11 @@ function putWithProgress(url, file, headers, it, local) {
       try {
         const env = JSON.parse(x.responseText)
         if (env.code !== 0) return reject(new Error(env.msg))
-      } catch { return reject(new Error(`上传失败，HTTP ${x.status}`)) }
+      } catch { return reject(new Error(t('up.http', { status: x.status }))) }
       if (it) it.done += file.size - sent
       resolve()
     }
-    x.onerror = () => reject(new Error('上传失败，请检查网络后重试'))
+    x.onerror = () => reject(new Error(t('up.net')))
     x.send(file)
   })
 }
@@ -397,9 +396,9 @@ export function cancel(it) {
   resumeTimers.delete(it.id)
   const s = sessions.get(it.tid)
   if (ACTIVE.includes(it.state)) signal(it.tid, 'cancel').catch(() => {})
-  if (s) return finish(s, 'cancelled', '已取消')
+  if (s) return finish(s, 'cancelled', t('canceled'))
   it.state = 'cancelled'
-  it.error = '已取消'
+  it.error = t('canceled')
   dropIncomplete(it)
   save(it, true)
 }

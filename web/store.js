@@ -4,13 +4,13 @@
 // parts：收到的内容按段存，键 `${id}|${文件序号}|${段号6位}`。没收完的段用来续传；收完的段就是这个文件本身，
 //        打开时拼成一个 Blob（不复制）。存到所选文件夹的文件写完后段就删掉。
 // 浏览器不支持或无痕模式打不开 IndexedDB 时 ok() 为 false，快传退回只在内存里、刷新即丢。
-import { host } from './host.js'
+import { host, t } from './host.js'
 
 let dbp = null
 let usable = typeof indexedDB !== 'undefined'
 
 function db() {
-  if (!usable) return Promise.reject(new Error('本机存储不可用'))
+  if (!usable) return Promise.reject(new Error(t('db.none')))
   if (!dbp) {
     dbp = new Promise((resolve, reject) => {
       const req = indexedDB.open(host.storagePrefix, 1)
@@ -20,10 +20,10 @@ function db() {
         if (!d.objectStoreNames.contains('parts')) d.createObjectStore('parts')
       }
       // 有的浏览器（无痕、存储被禁用、Safari 偶发）打开一直没有回音：3 秒没打开就当用不了，退回内存
-      const t = setTimeout(() => { usable = false; reject(new Error('无法打开本机存储，请检查浏览器的隐私设置')) }, 3000)
-      req.onsuccess = () => { clearTimeout(t); resolve(req.result) }
-      req.onerror = () => { clearTimeout(t); usable = false; reject(req.error) }
-      req.onblocked = () => { clearTimeout(t); usable = false; reject(new Error('本机存储被占用')) }
+      const timer = setTimeout(() => { usable = false; reject(new Error(t('db.open'))) }, 3000)
+      req.onsuccess = () => { clearTimeout(timer); resolve(req.result) }
+      req.onerror = () => { clearTimeout(timer); usable = false; reject(req.error) }
+      req.onblocked = () => { clearTimeout(timer); usable = false; reject(new Error(t('db.busy'))) }
     })
   }
   return dbp
@@ -35,12 +35,12 @@ export async function ok() {
 
 function run(store, mode, fn) {
   return db().then((d) => new Promise((resolve, reject) => {
-    const t = d.transaction(store, mode)
+    const work = d.transaction(store, mode)
     let out
-    Promise.resolve(fn(t.objectStore(store))).then((v) => { out = v })
-    t.oncomplete = () => resolve(out)
-    t.onerror = () => reject(t.error)
-    t.onabort = () => reject(t.error || new Error('本机存储写入失败，可能是空间不足，请清理后重试'))
+    Promise.resolve(fn(work.objectStore(store))).then((v) => { out = v })
+    work.oncomplete = () => resolve(out)
+    work.onerror = () => reject(work.error)
+    work.onabort = () => reject(work.error || new Error(t('db.write')))
   }))
 }
 

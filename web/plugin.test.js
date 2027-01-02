@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
-import { configureHost, host } from './host.js'
 import { meter } from './meter.js'
 import './testing.js'
 
+const { configureHost, host, t } = await import('./host.js')
 const { transferPlugin } = await import('./plugin.js')
 
 test('真的框架收得下，页面的地址没变', async () => {
@@ -17,6 +17,12 @@ test('真的框架收得下，页面的地址没变', async () => {
 test('站点没给的用默认', () => {
   configureHost({ userId: '3' })
   assert.deepEqual([host.userId, host.nodeApp, host.canUse()], ['3', 'eavekit-node', true])
+})
+test('提示跟着站点的语言', () => {
+  assert.equal(t('left.sec', { n: 3 }), '剩余 3 秒')
+  configureHost({ lang: () => 'en' })
+  assert.equal(t('note.files', { user: 'Ann', name: 'Mac', n: 1 }), 'Ann (Mac) wants to send you 1 file')
+  configureHost({ lang: () => '' })
 })
 test('续传时平均速度只算这一轮', () => {
   mock.timers.enable({ apis: ['setInterval', 'Date'] })

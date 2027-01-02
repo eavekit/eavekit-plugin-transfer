@@ -1,6 +1,6 @@
 // 局域网快传的接收：接收邀请、按段存进本机、写进选好的文件夹、打开和保存收到的文件、系统分享菜单。
 import { markRaw, reactive } from 'vue'
-import { host } from './host.js'
+import { host, t } from './host.js'
 import * as store from './store.js'
 import { BIG_TO_DISK, LINK_MS, deviceId, sessions, signal, tx } from './core.js'
 import { SEG, addIce, closePeer, directKind, endSession, finish, lastIn, newItem, newPeer, pause, save, setRemote, setRoute, sinks, speedMeter, trimStorage } from './records.js'
@@ -15,7 +15,7 @@ export function onInvite(m) {
     if (m.from.mine && tx.autoCopy && document.hasFocus() && navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(m.note).then(() => { entry.copied = true; saveTexts() }).catch(() => {})
     }
-    notifySystem(`${m.from.mine ? '你的' : m.from.user_name + ' 的'}“${m.from.name}”发来一段文字`, m.note)
+    notifySystem(m.from.mine ? t('note.mine', { name: m.from.name }) : t('note.text', { user: m.from.user_name, name: m.from.name }), m.note)
     tx.open = true
     return
   }
@@ -27,7 +27,7 @@ export function onInvite(m) {
   }
   tx.incoming.push(m)
   const n = m.files.length
-  notifySystem(`${m.from.user_name}（${m.from.name}）请求发送 ${n} 个文件`, m.files.map((f) => f.name).join('、'))
+  notifySystem(t('note.files', { user: m.from.user_name, name: m.from.name, n }), m.files.map((f) => f.name).join(t('list')))
 }
 
 function notifySystem(title, body) {
@@ -76,7 +76,7 @@ async function beginReceive(it, tid) {
   sessions.set(tid, s)
   s.on = (m) => onReceiverMsg(s, m).catch((e) => {
     signal(s.tid, 'failed', { resumable: true }).catch(() => {})
-    pause(s, `传输中断：${e.message}，对方在线时自动续传`)
+    pause(s, t('cut.in', { why: e.message }))
   })
   try {
     const have = []
@@ -96,7 +96,7 @@ async function beginReceive(it, tid) {
     s.timer = setTimeout(() => {
       if (it.state !== 'connecting' || it.tid !== tid) return
       signal(tid, 'failed', { resumable: true }).catch(() => {})
-      pause(s, '对方未连接，等待对方续传。对方页面打开时会自动重试')
+      pause(s, t('no.link'))
     }, LINK_MS)
     if (s.got === it.files.length) { // 其实早收齐了（上次确认没发出去）
       await signal(tid, 'done').catch(() => {})
@@ -139,7 +139,7 @@ async function sinkFlush(k) {
   k.pendingBytes = 0
   if (k.mem) k.mem.push(blob)
   else {
-    try { await store.putPart(k.id, k.i, k.seq, blob) } catch (e) { throw new Error(`本机存储空间不足：${e.message || e}`) }
+    try { await store.putPart(k.id, k.i, k.seq, blob) } catch (e) { throw new Error(t('no.space', { why: String(e.message || e) })) }
     k.seq += 1
   }
   k.bytes += blob.size
@@ -155,10 +155,10 @@ export async function flushSinks(it) {
 async function onReceiverMsg(s, m) {
   const it = s.item
   if (['sdp', 'route', 'relay'].includes(m.type)) clearTimeout(s.timer) // 对方开始连了
-  if (m.type === 'cancel') return finish(s, 'cancelled', '对方已取消')
+  if (m.type === 'cancel') return finish(s, 'cancelled', t('peer.cancel'))
   if (m.type === 'failed') {
-    if (m.data?.resumable) return pause(s, '对方传输中断，对方在线时自动续传')
-    return finish(s, 'failed', '对方发生错误，请对方重新发送')
+    if (m.data?.resumable) return pause(s, t('peer.cut'))
+    return finish(s, 'failed', t('peer.error'))
   }
   if (m.type === 'ice') return addIce(s, m.data)
   if (m.type === 'route') {
@@ -176,10 +176,10 @@ async function onReceiverMsg(s, m) {
     dc.onopen = async () => { setRoute(it, await directKind(pc)); it.state = 'receiving' }
     dc.onmessage = (ev) => onData(s, ev.data).catch((err) => {
       signal(s.tid, 'failed', { resumable: true }).catch(() => {})
-      pause(s, `传输中断：${err.message}`)
+      pause(s, t('cut', { why: err.message }))
     })
     dc.onclose = () => {
-      if (it.state === 'receiving' && it.route !== 'server' && it.route !== 'node') pause(s, '连接已断开，等待对方续传')
+      if (it.state === 'receiving' && it.route !== 'server' && it.route !== 'node') pause(s, t('closed.in'))
     }
   }
   await setRemote(s, m.data)
@@ -200,7 +200,7 @@ async function handleData(s, data) {
     const c = JSON.parse(data)
     if (c.k === 'file') {
       const k = await sinkFor(it, c.i)
-      if (k.bytes + k.pendingBytes !== (c.from || 0)) throw new Error('续传位置不匹配')
+      if (k.bytes + k.pendingBytes !== (c.from || 0)) throw new Error(t('offset'))
       s.cur = k
       it.curName = c.name
       it.curIndex = c.i
@@ -216,14 +216,14 @@ async function handleData(s, data) {
   save(it)
 }
 
-const safeName = (n) => n.replace(/[\\/:*?"<>|]/g, '_').slice(0, 200) || '未命名'
+const safeName = (n) => n.replace(/[\\/:*?"<>|]/g, '_').slice(0, 200) || t('unnamed')
 
 async function completeFile(s, i) {
   const it = s.item
   const r = it.results[i]
   const k = await sinkFor(it, i)
   await sinkFlush(k)
-  if (k.bytes !== r.size) throw new Error(`“${r.name}”大小不一致`)
+  if (k.bytes !== r.size) throw new Error(t('size.bad', { name: r.name }))
   const blob = k.mem ? new Blob(k.mem, { type: r.type || 'application/octet-stream' }) : await store.fileBlob(it.id, i, r.type)
   sinks.delete(`${it.id}|${i}`)
   r.complete = true
@@ -274,7 +274,7 @@ export async function writeOut(r) {
   const it = tx.items.find((x) => x.id === r._id)
   if (!it?.dirHandle) return
   const blob = await ensureBlob(r)
-  if (!(await writeToDir(it, r._i, blob, true))) throw new Error('没有此文件夹的写入权限，请重新选择文件夹')
+  if (!(await writeToDir(it, r._i, blob, true))) throw new Error(t('no.write'))
   save(it, true)
 }
 
@@ -337,7 +337,7 @@ export async function ensureBlob(r) {
   if (r.blob) return r.blob
   if (!r.stored) return null
   const blob = await store.fileBlob(r._id, r._i, r.type)
-  if (blob.size !== r.size) throw new Error('本机文件不完整，可能已被浏览器清理，请对方重新发送')
+  if (blob.size !== r.size) throw new Error(t('broken'))
   r.blob = markRaw(blob)
   r.url = URL.createObjectURL(blob)
   return blob
@@ -379,7 +379,7 @@ export async function openResult(r) {
     if ((await r.handle.queryPermission?.({ mode: 'read' })) === 'prompt') await r.handle.requestPermission({ mode: 'read' })
     blob = await r.handle.getFile()
   }
-  if (!blob) throw new Error('文件已不在本机，请对方重新发送')
+  if (!blob) throw new Error(t('file.gone'))
   const t = fileType(r.name, r.type)
   if (!PREVIEW.test(t)) return saveResult(r)
   // 文本按 UTF-8 显示（不然中文会乱码）；SVG、HTML 一律当纯文本，不在后台的源下执行
@@ -400,7 +400,7 @@ function autoSave(it) {
 // 站点把收到的文件存到别处用：取内容，存完把去处记在 r.saved 上
 export async function resultFile(r) {
   const blob = r.blob || (await ensureBlob(r)) || (r.handle && (await r.handle.getFile()))
-  if (!blob) throw new Error('文件已不在本机，请对方重新发送')
+  if (!blob) throw new Error(t('file.gone'))
   return new File([blob], r.name, { type: r.type || 'application/octet-stream' })
 }
 
@@ -417,7 +417,7 @@ export async function takeShared() {
   const out = []
   for (const req of await c.keys()) {
     const res = await c.match(req)
-    const name = decodeURIComponent(res.headers.get('X-Name') || '分享的文件')
+    const name = decodeURIComponent(res.headers.get('X-Name') || t('shared'))
     if (req.url.endsWith('-text')) tx.sharedText = await res.text()
     else out.push(new File([await res.blob()], name, { type: res.headers.get('Content-Type') || '' }))
     await c.delete(req)

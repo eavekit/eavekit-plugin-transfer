@@ -1,7 +1,7 @@
 // 局域网快传的状态、本机设备和长轮询。总说明在 index.js 开头。
 import { reactive } from 'vue'
 import { setOffset } from './clock.js'
-import { configureHost, host } from './host.js'
+import { configureHost, host, t } from './host.js'
 import { nudgeSenders, pause, restoreRecords } from './records.js'
 import { resumeAllNow } from './send.js'
 import { onInvite } from './receive.js'
@@ -75,11 +75,11 @@ export function defaultName() {
   const ua = navigator.userAgent
   if (/iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'iPad'
   if (/iPhone/.test(ua)) return 'iPhone'
-  if (/Android/.test(ua)) return /Mobile/.test(ua) ? '安卓手机' : '安卓平板'
-  if (/Windows/.test(ua)) return 'Windows 电脑'
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? t('name.phone') : t('name.tablet')
+  if (/Windows/.test(ua)) return t('name.windows')
   if (/Mac OS X/.test(ua)) return 'Mac'
-  if (/Linux/.test(ua)) return 'Linux 电脑'
-  return '当前设备'
+  if (/Linux/.test(ua)) return t('name.linux')
+  return t('name.this')
 }
 
 export const deviceName = () => localStorage.getItem(key('name')) || defaultName()
@@ -172,11 +172,11 @@ function bye() {
 // 长轮询：带超时（手机锁屏再打开后，挂着的请求可能永远不回来）
 async function pollOnce() {
   pollCtl = new AbortController()
-  const t = setTimeout(() => pollCtl.abort(), 35000)
+  const timer = setTimeout(() => pollCtl.abort(), 35000)
   try {
     return (await host.poll('/transfer/poll', { device_id: deviceId(), timeout: 25, net: netType() }, pollCtl.signal)).items
   } finally {
-    clearTimeout(t)
+    clearTimeout(timer)
   }
 }
 
@@ -224,7 +224,7 @@ async function loop() {
 function serverRestarted() {
   for (const s of [...sessions.values()]) {
     if (s.dc?.readyState === 'open' && s.direct !== false && ['sending', 'receiving', 'finishing'].includes(s.item.state) && s.item.route !== 'server' && s.item.route !== 'node') continue
-    pause(s, s.item.dir === 'out' ? '服务器重启，传输中断，正在自动续传' : '服务器重启，传输中断，等待对方续传')
+    pause(s, s.item.dir === 'out' ? t('restart.out') : t('restart.in'))
   }
 }
 
